@@ -1,14 +1,44 @@
 # Bandizip 离线注册补丁器
 
-面向 **Bandizip 8.0.0.1 (build 94496, x64, 2025-12-10)** 的离线版授权补丁：一键把 Standard 版切换为 **Professional**，无需联网、不需要序列号，随时可还原官方原版。
+[![version](https://img.shields.io/badge/release-v2.0.0-2f81f7)](https://github.com/1754164240/bandizip-pro-patcher/releases/latest)
+[![target](https://img.shields.io/badge/Bandizip-8.0.0.1%20(build%2094496)-58a6ff)](#兼容性)
+[![platform](https://img.shields.io/badge/Windows-x64-0078d4)](#快速开始)
 
-> v2.0 起只支持 8.0 系列。7.47 的补丁点（`0x1316C0`）在 8.0 中已不存在，旧版请用旧版本仓库。
+给 **Bandizip 8.0.0.1 (build 94496, x64)** 用的离线授权补丁：把 Standard 版切成 **Professional**，不联网、不要序列号、不需要注册机。改的是程序里那段 edition 判定逻辑（原地 64 字节），随时可以一键还原成官方原版。
+
+> 纯逆向练习项目：补丁点、解码公式、汇编清单全部写在 [工作原理](#工作原理) 里，可自行复现。
 
 ![Bandizip 补丁器界面](ui.png)
 
-打补丁后，Bandizip 标题栏与状态显示 **Professional**：
+---
 
-![Bandizip Professional](bandizip-professional.png)
+## 打补丁前后
+
+| Bandizip (Standard) | Bandizip (Professional) |
+|---|---|
+| ![打补丁前](bandizip-standard.png) | ![打补丁后](bandizip-professional.png) |
+
+---
+
+## 特性
+
+- **原地打补丁**：只改 `0x2CC50` 函数开头 64 字节，不新增节、不改 PE 头、文件大小不变；
+- **三种用法**：图形界面（一键）、命令行（`/patch` `/restore` `/quiet`）、Python 脚本（无需 .NET）；
+- **自动定位**：注册表 `ProgramFolder` → `App Paths` → 运行中进程 → `%ProgramFiles%\Bandizip`，也能手动选或把文件夹拖进窗口；
+- **不会误伤**：状态机识别「官方原版 / 已破解 / 未识别」，未识别版本一律禁用按钮、不写任何字节；
+- **可还原**：首次打补丁生成 `Bandizip.exe.bak`，一键还原并校验哈希；旧版本残留的 `.bak` 会自动改名归档（`Bandizip.exe.bak.<hash8>.bak`），不会覆盖；
+- **防回滚**：默认把 `update` / `updateChk` 关掉，避免自动更新把补丁冲掉；
+- **可验证**：`apply_patch.py --check` 查状态，`tools/verify80.py` 用 Frida 读运行中的 edition 实际值。
+
+---
+
+## 兼容性
+
+| Bandizip 版本 | 支持 | 说明 |
+|---|---|---|
+| 8.0.0.1 (build 94496) | ✅ | 本项目 v2.0.0 起支持，补丁点 `0x2CC50` |
+| 7.47.0.1 (build 71912) | ⚠️ 仅历史版 | 授权结构完全不同（补丁点 `0x1316C0`），请用 [v1.0.0](https://github.com/1754164240/bandizip-pro-patcher/releases/tag/v1.0.0) |
+| 其它版本 | ❌ | 状态显示「未识别的版本」，不会写入任何字节 |
 
 ---
 
@@ -36,22 +66,17 @@ python apply_patch.py --restore  # 还原官方原版
 ## 快速开始
 
 1. 双击 `BandizipPatcher.exe`（会弹出 UAC 请求管理员权限，因为要写 `Program Files`）；
-2. 程序自动定位安装目录 —— 依次检查注册表 `HKLM\SOFTWARE\Bandizip\ProgramFolder`、`App Paths`、运行中的进程、`%ProgramFiles%\Bandizip`；找不到时点「浏览…」手动选，或把安装文件夹**拖进窗口**；
-3. 状态框会显示 `版本 8.0.0.1  状态：官方原版，可以打补丁`；
+2. 程序自动定位安装目录；找不到时点「浏览…」手动选，或把安装文件夹**拖进窗口**；
+3. 状态框显示 `版本 8.0.0.1  状态：官方原版，可以打补丁`；
 4. 点 **一键打补丁** → 确认，程序会：结束运行中的 Bandizip → 备份 `Bandizip.exe.bak` → 写入 64 字节补丁 → 校验 SHA256 → 关闭自动更新 → 自动启动 Bandizip。
 
 需要还原时点 **还原官方原版**，用 `.bak` 覆盖回去并校验哈希。
-
-界面状态实时识别三种情况，避免误操作：
 
 | 状态 | 含义 | 可用操作 |
 |---|---|---|
 | 官方原版 | 哈希或函数特征匹配 8.0.0.1 | 打补丁 |
 | 已破解（Professional） | 哈希等于补丁版 | 还原 |
 | 未识别的版本 / 文件 | 其它版本或已被篡改 | 全部禁用，不会写入任何字节 |
-
-> 首次给 8.0 打补丁时，如果目录里还留着旧版本（如 7.47）的 `Bandizip.exe.bak`，工具会自动把它改名归档为
-> `Bandizip.exe.bak.<旧哈希前8位>.bak`，不会覆盖或丢失。
 
 ---
 
@@ -75,13 +100,24 @@ BandizipPatcher.exe /patch /quiet                      不带目录 = 自动检�
 
 ---
 
+## v2.0.0 更新了什么
+
+Bandizip 8.0 把授权状态从「app 对象上的几个字符串」拆成了 **config / app / license 三个全局单例**，7.47 的补丁点 `0x1316C0` 在 8.0 里不存在（照着旧偏移写会直接损坏文件）。本版基于 8.0.0.1 重新做了静态逆向 + Frida 运行时验证：
+
+- 新补丁点 `0x2CC50`（config 单例的 edition 计算函数），64 字节补丁体全部落在原函数 `0x22D` 字节范围内；
+- 补丁器与 `apply_patch.py` 重写为 8.0 版，状态机、备份归档、哈希全部换成 8.0 的；
+- 关闭自动更新的键从 `update` 扩到 `update` / `updateChk` / `updateBeta`；
+- 新增 `tools/build_patch80.py`（补丁字节生成 + capstone 复核）、`tools/verify80.py`（Frida 读 edition）。
+
+---
+
 ## 工作原理
 
-8.0 把授权状态拆成了三个全局单例（RVA 均为文件内偏移，基址 `0x140000000`）：
+8.0 的授权相关单例（RVA 均为文件内偏移，基址 `0x140000000`）：
 
 | RVA | 作用 |
 |---|---|
-| `0x2CC50` | **edition 计算函数**（config 单例成员函数，本补丁的修改点，函数体 `0x22D` 字节） |
+| `0x2CC50` | **edition 计算函数**（config 单例成员，本补丁的修改点，函数体 `0x22D` 字节） |
 | `0x2C8E0` | config 单例 getter（`base+0x53F4E0`） |
 | `0x24C10` | app 单例 getter（`base+0x53EE30`） |
 | `0x5E5A0` | license 对象 getter（`base+0x53F720`） |
@@ -168,8 +204,10 @@ src/BandizipPatcher.cs    补丁器源码（C# 5）
 src/app.manifest          管理员权限清单
 tools/build_patch80.py    补丁字节生成/自校验脚本（capstone 反汇编复核）
 tools/verify80.py         Frida 运行时读取 edition 实际值
-ui.png                    界面截图
-bandizip-professional.png 打补丁后的 Bandizip
+tools/pe_util.py          PE 节表 / RVA 换算 / 引用扫描小工具
+ui.png                    补丁器界面
+bandizip-standard.png     打补丁前的 Bandizip (Standard)
+bandizip-professional.png 打补丁后的 Bandizip (Professional)
 ```
 
 自行编译（无需 Visual Studio，用系统自带 csc）：
@@ -188,13 +226,16 @@ csc /nologo /target:winexe /platform:x64 /codepage:65001 ^
 只支持 `8.0.0.1 (build 94496)`。先确认 Bandizip 版本（帮助 → 关于），其它版本请勿使用。
 
 **Q：还支持 7.47 吗？**
-不支持。8.0 的授权结构（config / app / license 三个单例）与 7.47 完全不同，补丁点从 `0x1316C0` 换到 `0x2CC50`，旧补丁器写入会直接损坏 8.0。
+不支持。8.0 的授权结构（config / app / license 三个单例）与 7.47 完全不同，补丁点从 `0x1316C0` 换到 `0x2CC50`，旧补丁器写入会直接损坏 8.0；需要 7.47 请用 v1.0.0。
 
 **Q：更新/重装后又变回 Standard 了？**
-升级会覆盖 `Bandizip.exe`，重新运行补丁器即可。补丁器默认会把 `HKCU\Software\Bandizip\update`、`updateChk` 置 `0` 关闭自动更新。
+升级会覆盖 `Bandizip.exe`，重新运行补丁器即可。补丁器默认会把 `HKCU\Software\Bandizip` 下的 `update`、`updateChk`、`updateBeta` 置 `0` 关闭自动更新。
 
 **Q：能还原吗？**
 可以。补丁器在首次打补丁时生成 `Bandizip.exe.bak`，点「还原官方原版」或 `apply_patch.py --restore` 即可，还原后哈希回到官方值 `0DB02880…CCDA3F`。
+
+**Q：目录里以前留下的 7.47 备份会被覆盖吗？**
+不会。检测到 `.bak` 不是 8.0 官方哈希时，会先把它改名成 `Bandizip.exe.bak.<hash8>.bak` 归档，再写新备份。
 
 **Q：杀软报毒？**
 补丁修改了已签名的商业程序，签名失效 + 代码段字节变化是典型触发点。添加到信任即可，源码完全公开可审计。
