@@ -1,5 +1,6 @@
 // Bandizip 离线注册补丁器
-// 一键把 Bandizip.exe 的 edition 判定改为 Professional，并支持还原。
+// 把 Bandizip.exe 的 edition 判定改为 Professional，并支持还原。
+// 适用：Bandizip 8.0.0.1 (build 94496, 2025/12/10 x64)
 // 编译:
 //   csc /nologo /target:winexe /platform:x64 /codepage:65001
 //       /win32manifest:app.manifest /optimize+ /out:BandizipPatcher.exe BandizipPatcher.cs
@@ -22,23 +23,44 @@ namespace BzPatcher
     // ==================================================================
     internal static class Bz
     {
-        public const string OrigSha = "2d733a26500a8cff7db04291c396b3d48e9d7275753e2a06bf3564c9f9591dc8";
-        public const string PatchSha = "e0d8170b17822ab611e87e7c021b83e22eae6564c75b9e2bf8cfccdb4b53d6aa";
+        public const string OrigSha = "0db028801be25ed547b80224a9c06d76165db67f58d3dab6d1b1aaffe6ccda3f";
+        public const string PatchSha = "e7180efb32edcd2c93776d61b33b90d55127ca92a5ae638d25a4e9a6163d9bc4";
 
-        // Bandizip 7.47.0.1 (build 71912)
-        public const int FuncRva = 0x1316C0;   // edition 映射函数
-        public const int GetAppRva = 0xCF570;  // app 单例 getter
-        public const int AssignRva = 0x18F50;  // std::wstring::assign
-        public const int OkStrRva = 0x2A6B40;  // L"ok"
-        public const int ProStrRva = 0x2A6B38; // L"PRO"
+        // Bandizip 8.0.0.1 (build 94496)
+        //   config 单例 getter     0x2C8E0  (base+0x53F4E0)
+        //   app 单例 getter        0x24C10  (base+0x53EE30)
+        //   license 对象 getter    0x5E5A0  (base+0x53F720)
+        //   edition mapper         0x2CC50  -> 本补丁的修改点
+        //   edition 字段           config+0x168
+        //   app 版本串             app+0x10 (std::wstring)
+        public const int FuncRva = 0x2CC50;
+        public const string TargetVersionPrefix = "8.0";
 
+        // 原函数头部（未打补丁的 8.0.0.1）
         public static readonly byte[] Signature = new byte[]
         {
-            0x48, 0x89, 0x5C, 0x24, 0x08,
-            0x48, 0x89, 0x74, 0x24, 0x10,
-            0x57, 0x48, 0x83, 0xEC, 0x20,
-            0x48, 0x8B, 0xF1
+            0x40, 0x53, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41,
+            0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC,
+            0x58
         };
+
+        // 64 字节补丁体（代码 0x38 + 数据槽 L"PRO"）：
+        //   push rbx / sub rsp,0x20 / mov rbx,rcx
+        //   app = getApp(); assign(app+0x10, L"PRO")
+        //   config+0x168 = 0x3D4   (Professional)
+        //   return L"PRO"
+        public static readonly byte[] PatchBytes = Hex(
+            "53 48 83 ec 20 48 89 cb e8 b3 7f ff ff 48 8d 48 10 48 8d 15 20 00 00 00" +
+            " e8 53 41 ff ff c7 83 68 01 00 00 d4 03 00 00 48 8d 05 0a 00 00 00" +
+            " 48 83 c4 20 5b c3 00 00 00 00 50 00 52 00 4f 00 00 00");
+
+        static byte[] Hex(string s)
+        {
+            string[] parts = s.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            byte[] b = new byte[parts.Length];
+            for (int i = 0; i < parts.Length; i++) b[i] = Convert.ToByte(parts[i], 16);
+            return b;
+        }
 
         public static string Sha256(byte[] b)
         {
@@ -88,57 +110,6 @@ namespace BzPatcher
             for (int i = 0; i < len; i++)
                 if (data[off + i] != pattern[i]) return false;
             return true;
-        }
-
-        // 78 字节补丁代码：
-        //   push rbx / sub rsp,0x20 / mov rbx,rcx
-        //   app = getApp(); assign(app+0x60, L"ok", 2)
-        //   app = getApp(); assign(app+0x28, L"PRO", 3)
-        //   [rbx+0x120] = 0x3D4 (=Professional) / add rsp,0x20 / pop rbx / ret
-        public static byte[] BuildCode()
-        {
-            List<byte> c = new List<byte>(96);
-            c.Add(0x53);                                       // push rbx
-            c.AddRange(new byte[] { 0x48, 0x83, 0xEC, 0x20 }); // sub rsp,0x20
-            c.AddRange(new byte[] { 0x48, 0x89, 0xCB });       // mov rbx,rcx
-
-            AddCall(c, FuncRva, GetAppRva);
-            c.AddRange(new byte[] { 0x48, 0x8D, 0x48, 0x60 }); // lea rcx,[rax+0x60]
-            AddLea(c, FuncRva, OkStrRva);
-            c.AddRange(new byte[] { 0x41, 0xB8, 0x02, 0, 0, 0 });
-            AddCall(c, FuncRva, AssignRva);
-
-            AddCall(c, FuncRva, GetAppRva);
-            c.AddRange(new byte[] { 0x48, 0x8D, 0x48, 0x28 }); // lea rcx,[rax+0x28]
-            AddLea(c, FuncRva, ProStrRva);
-            c.AddRange(new byte[] { 0x41, 0xB8, 0x03, 0, 0, 0 });
-            AddCall(c, FuncRva, AssignRva);
-
-            c.AddRange(new byte[] { 0xC7, 0x83, 0x20, 0x01, 0x00, 0x00, 0xD4, 0x03, 0x00, 0x00 });
-            c.AddRange(new byte[] { 0x48, 0x83, 0xC4, 0x20 }); // add rsp,0x20
-            c.Add(0x5B);                                       // pop rbx
-            c.Add(0xC3);                                       // ret
-            return c.ToArray();
-        }
-
-        static void AddCall(List<byte> c, int funcRva, int targetRva)
-        {
-            int start = c.Count;
-            c.AddRange(new byte[] { 0xE8, 0, 0, 0, 0 });
-            WriteRel(c, start + 1, funcRva + start + 5, targetRva);
-        }
-
-        static void AddLea(List<byte> c, int funcRva, int targetRva)
-        {
-            int start = c.Count;
-            c.AddRange(new byte[] { 0x48, 0x8D, 0x15, 0, 0, 0, 0 });
-            WriteRel(c, start + 3, funcRva + start + 7, targetRva);
-        }
-
-        static void WriteRel(List<byte> c, int field, int nextRva, int targetRva)
-        {
-            byte[] v = BitConverter.GetBytes(targetRva - nextRva);
-            c[field] = v[0]; c[field + 1] = v[1]; c[field + 2] = v[2]; c[field + 3] = v[3];
         }
     }
 
@@ -258,9 +229,13 @@ namespace BzPatcher
             {
                 byte[] data = File.ReadAllBytes(exe);
                 long off = Bz.RvaToOffset(data, Bz.FuncRva);
-                if (ver != null && ver.StartsWith("7.47") &&
+                if (ver != null && ver.StartsWith(Bz.TargetVersionPrefix) &&
                     Bz.Matches(data, off, Bz.Signature, Bz.Signature.Length))
                     return BzState.Original;
+                // 已打过本补丁但整文件哈希被其它因素改变
+                if (Bz.Matches(data, off, Bz.PatchBytes, 4) &&
+                    Bz.Matches(data, off + 13, new byte[] { 0x48, 0x8D, 0x48, 0x10 }, 4))
+                    return BzState.Patched;
             }
             catch { }
             return BzState.Unknown;
@@ -281,6 +256,19 @@ namespace BzPatcher
             }
         }
 
+        // 旧版本（如 7.47）的 .bak 不能被覆盖，先归档
+        static void ArchiveStaleBackup(string bak, Action<string> log)
+        {
+            if (!File.Exists(bak)) return;
+            string bakSha = Bz.Sha256File(bak);
+            if (bakSha == Bz.OrigSha) return;
+            string dest = bak + "." + bakSha.Substring(0, 8) + ".bak";
+            int n = 1;
+            while (File.Exists(dest)) dest = bak + "." + bakSha.Substring(0, 8) + "." + n++ + ".bak";
+            File.Move(bak, dest);
+            log("已归档旧备份: " + dest);
+        }
+
         public static string Patch(string dir, bool disableUpdate, Action<string> log)
         {
             string exe = ExePath(dir);
@@ -292,37 +280,33 @@ namespace BzPatcher
             if (st == BzState.Patched) return "当前已经是破解版（Professional），无需重复打补丁。";
             if (st == BzState.Missing) throw new Exception("该目录下没有 Bandizip.exe。");
             if (st == BzState.Unknown)
-                throw new Exception("无法识别该版本（FileVersion=" + ver + "）。\n本补丁只支持 7.47.0.1 (build 71912)。");
+                throw new Exception("无法识别该版本（FileVersion=" + ver + "）。\n本补丁只支持 Bandizip 8.0.0.1 (build 94496)。");
 
             log("目标: " + exe);
             log("版本: " + ver);
             log("SHA256: " + sha);
 
             KillRunning(log);
+            ArchiveStaleBackup(bak, log);
 
             byte[] data = File.ReadAllBytes(exe);
             long off = Bz.RvaToOffset(data, Bz.FuncRva);
             if (!Bz.Matches(data, off, Bz.Signature, Bz.Signature.Length))
                 throw new Exception("目标函数特征不匹配（可能已被其它工具修改），已中止。");
 
-            bool needBackup = true;
-            if (File.Exists(bak))
-            {
-                string bakSha = Bz.Sha256File(bak);
-                log("发现已有备份: " + bak);
-                log("备份 SHA256: " + bakSha);
-                if (bakSha == Bz.OrigSha || bakSha == sha) needBackup = false;
-            }
-            if (needBackup)
+            if (!File.Exists(bak))
             {
                 File.Copy(exe, bak, true);
                 log("已创建备份: " + bak);
             }
+            else
+            {
+                log("沿用已有备份: " + bak);
+            }
 
-            byte[] code = Bz.BuildCode();
-            Array.Copy(code, 0, data, off, code.Length);
+            Array.Copy(Bz.PatchBytes, 0, data, off, Bz.PatchBytes.Length);
             File.WriteAllBytes(exe, data);
-            log("已写入 " + code.Length + " 字节补丁");
+            log("已写入 " + Bz.PatchBytes.Length + " 字节补丁");
 
             string newSha = Bz.Sha256File(exe);
             log("新 SHA256: " + newSha);
@@ -333,8 +317,15 @@ namespace BzPatcher
                 try
                 {
                     using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Bandizip"))
-                        if (k != null) k.SetValue("update", 0, RegistryValueKind.DWord);
-                    log("已关闭自动更新 (HKCU\\Software\\Bandizip\\update=0)");
+                    {
+                        if (k != null)
+                        {
+                            k.SetValue("update", 0, RegistryValueKind.DWord);
+                            k.SetValue("updateChk", 0, RegistryValueKind.DWord);
+                            k.SetValue("updateBeta", 0, RegistryValueKind.DWord);
+                        }
+                    }
+                    log("已关闭自动更新 (HKCU\\Software\\Bandizip\\update=0, updateChk=0)");
                 }
                 catch (Exception ex) { log("关闭自动更新失败: " + ex.Message); }
             }
@@ -353,7 +344,7 @@ namespace BzPatcher
             File.Copy(bak, exe, true);
             string sha = Bz.Sha256File(exe);
             log("已用备份覆盖，SHA256: " + sha);
-            if (sha != Bz.OrigSha) return "已还原，但哈希与官方 7.47.0.1 不一致（备份可能不是原始文件）。";
+            if (sha != Bz.OrigSha) return "已还原，但哈希与官方 8.0.0.1 不一致（备份可能不是原始文件）。";
             return "已还原为官方原版。";
         }
 
@@ -379,7 +370,7 @@ namespace BzPatcher
         public MainForm(string initialDir)
         {
             _initialDir = initialDir;
-            Text = "Bandizip 离线注册补丁器  v1.1  (适用于 7.47.0.1)";
+            Text = "Bandizip 离线注册补丁器  v2.0  (适用于 8.0.0.1)";
             ClientSize = new Size(640, 500);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -547,7 +538,7 @@ namespace BzPatcher
             else
             {
                 _state.ForeColor = Color.DarkOrange;
-                _state.Text = "版本 " + ver + "    状态：未识别的版本 / 文件，本工具只支持 7.47.0.1\r\nSHA256: " + shortSha;
+                _state.Text = "版本 " + ver + "    状态：未识别的版本 / 文件，本工具只支持 8.0.0.1\r\nSHA256: " + shortSha;
             }
         }
 

@@ -12,3 +12,11 @@ obj/
 # 涓汉涓存椂
 *.log
 *.tmp
+
+# Python
+__pycache__/
+*.pyc
+
+# 逆向辅助脚本的临时产物
+tools/_patched_preview.exe
+
