@@ -2,7 +2,7 @@
 """Bandizip 8.x 补丁字节生成与自校验。
 
 用法: python tools/build_patch.py [Bandizip.exe 路径] [版本]
-  版本缺省按 exe 的 FileVersion 自动选择（8.2.0.1 / 8.0.0.1）。
+  版本缺省取 8.2.0.1（对应 Bandizip 8.02，build 95125）；也接受别名 8.02。8.0.0.1 为 8.00 世代的 PE FileVersion 口径。
 
 原理：config 单例在 +0x168 保存 edition 混淆值
       0x98->100 Standard / 0x3D4->1000 Professional / 0x1B20->10000 Enterprise
@@ -67,8 +67,10 @@ def sha(b):
 if __name__ == '__main__':
     src = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_SRC
     p = PE(src)
-    # 版本号由调用方指定；缺省对应当前安装的 8.2.0.1
+    # 版本号由调用方指定；缺省对应当前安装的 8.02（PE FileVersion 8.2.0.1）
     ver = sys.argv[2] if len(sys.argv) > 2 else '8.2.0.1'
+    if ver == '8.02':
+        ver = '8.2.0.1'  # 官方产品版本号 -> PE FileVersion profile
     prof = PROFILES[ver]
     blob = build_blob(prof['func'], prof['getapp'], prof['assign'], prof['data_off'])
     data = bytearray(open(src, 'rb').read())

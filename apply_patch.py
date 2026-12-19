@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Bandizip 8.2.0.1 (build 95125) 离线注册补丁 —— 可重复使用脚本
+"""Bandizip 8.02 (build 95125, PE FileVersion 8.2.0.1) 离线注册补丁 —— 可重复使用脚本
 
 用法：
     python apply_patch.py            打补丁
@@ -44,7 +44,7 @@ FUNC = 0x2D180          # edition mapper（config 单例成员函数）
 GETAPP = 0x24C80        # app 单例 getter
 ASSIGN = 0x20E30        # std::wstring::assign(const wchar_t*)
 
-# 原函数头部（用于识别未打补丁的 8.2.0.1）
+# 原函数头部（用于识别未打补丁的 8.02 / FileVersion 8.2.0.1）
 SIGNATURE = bytes.fromhex('40 53 55 56 57 41 54 41 55 41 56 41 57 48 83 ec 58')
 
 # 64 字节补丁体：
@@ -119,7 +119,7 @@ def detect(path):
         return 'patched', h
     if h == ORIG_SHA:
         return 'original', h
-    # 哈希不同但函数特征一致 → 仍视为官方 8.2.0.1（例如被其它工具改写 PE 字段）
+    # 哈希不同但函数特征一致 → 仍视为官方 8.02（FileVersion 8.2.0.1，例如被其它工具改写 PE 字段）
     try:
         data = open(path, 'rb').read()
         off = rva_to_offset(data, FUNC)
@@ -157,7 +157,7 @@ def apply(dir_path):
         print('已经是 Professional 补丁版，无需重复打补丁。')
         return 0
     if state == 'unknown':
-        raise SystemExit('未识别的版本（本补丁只支持 Bandizip 8.2.0.1 build 95125）')
+        raise SystemExit('未识别的版本（本补丁只支持 Bandizip 8.02 build 95125，FileVersion 8.2.0.1）')
 
     # 备份：已有 .bak 且不是本版本原版时，先归档，避免覆盖别的版本备份
     if os.path.isfile(bak):
@@ -199,7 +199,7 @@ def restore(dir_path):
     h = file_sha(exe)
     print('已用备份覆盖，sha256=%s' % h)
     if h != ORIG_SHA:
-        print('注意：备份哈希与官方 8.2.0.1 不一致（备份可能不是原始文件）')
+        print('注意：备份哈希与官方 8.02（8.2.0.1）不一致（备份可能不是原始文件）')
     else:
         print('已还原为官方原版。')
     return 0

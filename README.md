@@ -1,10 +1,10 @@
 # Bandizip 离线注册补丁器
 
-[![version](https://img.shields.io/badge/release-v3.0.0-2f81f7)](https://github.com/1754164240/bandizip-pro-patcher/releases/latest)
-[![target](https://img.shields.io/badge/Bandizip-8.2.0.1%20(build%2095125)-58a6ff)](#兼容性)
+[![version](https://img.shields.io/badge/release-v3.0.1-2f81f7)](https://github.com/1754164240/bandizip-pro-patcher/releases/latest)
+[![target](https://img.shields.io/badge/Bandizip-8.02%20(build%2095125)-58a6ff)](#兼容性)
 [![platform](https://img.shields.io/badge/Windows-x64-0078d4)](#快速开始)
 
-给 **Bandizip 8.2.0.1 (build 95125, x64)** 用的离线授权补丁：把 Standard 版切成 **Professional**，不联网、不要序列号、不需要注册机。改的是程序里那段 edition 判定逻辑（原地 64 字节），随时可以一键还原成官方原版。
+给 **Bandizip 8.02 (build 95125, x64，PE FileVersion 8.2.0.1)** 用的离线授权补丁：把 Standard 版切成 **Professional**，不联网、不要序列号、不需要注册机。改的是程序里那段 edition 判定逻辑（原地 64 字节），随时可以一键还原成官方原版。
 
 > 纯逆向练习项目：补丁点、解码公式、汇编清单全部写在 [工作原理](#工作原理) 里，可自行复现。
 
@@ -36,8 +36,8 @@
 
 | Bandizip 版本 | 支持 | 说明 |
 |---|---|---|
-| 8.2.0.1 (build 95125) | ✅ | 本项目 v3.0.0 起支持，补丁点 `0x2D180` |
-| 8.0.0.1 (build 94496) | ⚠️ 仅历史版 | 补丁点 `0x2CC50`，请用 [v2.0.0](https://github.com/1754164240/bandizip-pro-patcher/releases/tag/v2.0.0) |
+| **8.02** (build 95125；PE FileVersion 8.2.0.1) | ✅ | 本项目 v3.0.0 起支持、v3.0.1 更正版本号，补丁点 `0x2D180` |
+| 8.0.0.1 (FileVersion，build 94496) | ⚠️ 仅历史版 | 补丁点 `0x2CC50`，请用 [v2.0.0](https://github.com/1754164240/bandizip-pro-patcher/releases/tag/v2.0.0) |
 | 7.47.0.1 (build 71912) | ⚠️ 仅历史版 | 授权结构完全不同（补丁点 `0x1316C0`），请用 [v1.0.0](https://github.com/1754164240/bandizip-pro-patcher/releases/tag/v1.0.0) |
 | 其它版本 | ❌ | 状态显示「未识别的版本」，不会写入任何字节 |
 
@@ -68,14 +68,14 @@ python apply_patch.py --restore  # 还原官方原版
 
 1. 双击 `BandizipPatcher.exe`（会弹出 UAC 请求管理员权限，因为要写 `Program Files`）；
 2. 程序自动定位安装目录；找不到时点「浏览…」手动选，或把安装文件夹**拖进窗口**；
-3. 状态框显示 `版本 8.2.0.1  状态：官方原版，可以打补丁`；
+3. 状态框显示 `版本 8.2.0.1 (8.02)  状态：官方原版，可以打补丁`；
 4. 点 **一键打补丁** → 确认，程序会：结束运行中的 Bandizip → 备份 `Bandizip.exe.bak` → 写入 64 字节补丁 → 校验 SHA256 → 关闭自动更新 → 自动启动 Bandizip。
 
 需要还原时点 **还原官方原版**，用 `.bak` 覆盖回去并校验哈希。
 
 | 状态 | 含义 | 可用操作 |
 |---|---|---|
-| 官方原版 | 哈希或函数特征匹配 8.2.0.1 | 打补丁 |
+| 官方原版 | 哈希或函数特征匹配 8.02（FileVersion 8.2.0.1） | 打补丁 |
 | 已破解（Professional） | 哈希等于补丁版 | 还原 |
 | 未识别的版本 / 文件 | 其它版本或已被篡改 | 全部禁用，不会写入任何字节 |
 
@@ -103,11 +103,19 @@ BandizipPatcher.exe /patch /quiet                      不带目录 = 自动检�
 
 ## 更新记录
 
-### v3.0.0 — 适配 Bandizip 8.2.0.1 (build 95125)
+### v3.0.1 — 版本号更正为 8.02
 
-8.2 仍然是 8.0 那套「config / app / license 三个单例」结构，字段偏移也没变，但代码整体重排，所有 RVA 都漂移了。重新定位后逐项核对：
+上一版把 Windows 资源里的 PE `FileVersion`（8.2.0.1）当成了产品版本号。实际上官方产品版本是 **8.02**（卸载项 `DisplayVersion=8.02`），PE 内部仍是 8.2.0.1 —— 两个都对，只是口径不同。本版统一对外写法为 **Bandizip 8.02 (build 95125, FileVersion 8.2.0.1)**：
 
-| 项 | 8.0.0.1 | 8.2.0.1 |
+- 补丁器标题、状态栏、错误提示改为 `v3.0.1 (适用于 8.02)` / `版本 8.2.0.1 (8.02)`；版本识别仍按 `FileVersion` 前缀 `8.2` 匹配，逻辑不变，补丁字节不变；
+- `apply_patch.py`、`tools/build_patch.py`（新增别名 `8.02`）、README、Release 说明同步更正；`ui.png` 用 v3.0.1 重拍；
+- 已装好的补丁版无需重打：补丁版哈希仍是 `96325256…20B89B9`，与 v3.0.0 相同。
+
+### v3.0.0 — 适配 Bandizip 8.02 (build 95125)
+
+8.02 仍然是 8.0 那套「config / app / license 三个单例」结构，字段偏移也没变，但代码整体重排，所有 RVA 都漂移了。重新定位后逐项核对：
+
+| 项 | 8.0.0.1 | 8.02 (FileVersion 8.2.0.1) |
 |---|---|---|
 | edition mapper（补丁点） | `0x2CC50` | **`0x2D180`** |
 | config 单例 getter | `0x2C8E0` (base+0x53F4E0) | `0x2CE10` (base+0x5524F0) |
@@ -121,7 +129,7 @@ BandizipPatcher.exe /patch /quiet                      不带目录 = 自动检�
 - 补丁器与 `apply_patch.py` 换成 8.2 的 RVA、特征码、哈希；补丁体重新生成（64 字节，仍在原函数 `0x22D` 字节范围内）；
 - 旧备份自动归档：从 8.0 升到 8.2 后首次打补丁，原 `Bandizip.exe.bak`（8.0 原版）改名为 `Bandizip.exe.bak.0db02880.bak`，再为 8.2 生成新备份；
 - `tools/build_patch.py` 改为多版本 profile（8.2.0.1 / 8.0.0.1 均可复算补丁字节），`tools/verify.py` 适配 8.2；
-- README 截图全部在 8.2.0.1 上重拍。
+- README 截图全部在 8.02（FileVersion 8.2.0.1）上重拍。
 
 ### v2.0.0 — 适配 Bandizip 8.0.0.1 (build 94496)
 
@@ -131,7 +139,7 @@ Bandizip 8.0 把授权状态从「app 对象上的几个字符串」拆成了 **
 
 ## 工作原理
 
-8.2.0.1 的授权相关单例（RVA 均为文件内偏移，基址 `0x140000000`）：
+8.02（FileVersion 8.2.0.1）的授权相关单例（RVA 均为文件内偏移，基址 `0x140000000`）：
 
 | RVA | 作用 |
 |---|---|
@@ -200,7 +208,7 @@ E8 93 3C FF FF C7 83 68 01 00 00 D4 03 00 00 48 8D 05 0A 00 00 00
 - 返回值保持为版本串指针，兼容调用方可能的读取；
 - 修改后数字签名失效，但功能不受影响。
 
-### 运行时验证（Frida，实机 8.2.0.1）
+### 运行时验证（Frida，实机 8.02 / FileVersion 8.2.0.1）
 
 原始文件（只读探针，hook `0x2D180` 返回时读取）：
 
@@ -232,11 +240,11 @@ apply_patch.py            Python 版补丁脚本（--check / --restore）
 src/BandizipPatcher.cs    补丁器源码（C# 5）
 src/app.manifest          管理员权限清单
 tools/build_patch.py      补丁字节生成/自校验（多版本 profile，capstone 反汇编复核）
-tools/verify.py           Frida 附加运行中的 Bandizip 8.2，读取 edition 实际值
+tools/verify.py           Frida 附加运行中的 Bandizip 8.02（8.2.0.1），读取 edition 实际值
 tools/pe_util.py          PE 节表 / RVA 换算 / 引用扫描小工具
-ui.png                    补丁器界面（v3.0，8.2.0.1 官方原版状态）
-bandizip-standard.png     打补丁前的 Bandizip 8.2 (Standard)
-bandizip-professional.png 打补丁后的 Bandizip 8.2 (Professional)
+ui.png                    补丁器界面（v3.0.1，8.02 官方原版状态）
+bandizip-standard.png     打补丁前的 Bandizip 8.02 (Standard)
+bandizip-professional.png 打补丁后的 Bandizip 8.02 (Professional)
 ```
 
 自行编译（无需 Visual Studio，用系统自带 csc）：
@@ -252,10 +260,10 @@ csc /nologo /target:winexe /platform:x64 /codepage:65001 ^
 ## 常见问题
 
 **Q：提示「未识别的版本」，不能打补丁？**
-只支持 `8.2.0.1 (build 95125)`。先确认 Bandizip 版本（帮助 → 关于），其它版本请勿使用。
+只支持 `8.02 (build 95125, FileVersion 8.2.0.1)`。产品版本可看卸载项 `DisplayVersion` 或帮助 → 关于，其它版本请勿使用。
 
 **Q：还支持 8.0 / 7.47 吗？**
-当前版本只支持 8.2.0.1。8.0.0.1 请用 v2.0.0，7.47.0.1 请用 v1.0.0 —— 各版本 RVA 不同，拿旧补丁器往新版本写会直接损坏文件。
+当前版本只支持 8.02（FileVersion 8.2.0.1）。8.0.0.1 请用 v2.0.0，7.47.0.1 请用 v1.0.0 —— 各版本 RVA 不同，拿旧补丁器往新版本写会直接损坏文件。
 
 **Q：更新/重装后又变回 Standard 了？**
 升级会覆盖 `Bandizip.exe`，重新运行补丁器即可。补丁器默认会把 `HKCU\Software\Bandizip` 下的 `update`、`updateChk`、`updateBeta` 置 `0` 关闭自动更新。
@@ -278,10 +286,10 @@ csc /nologo /target:winexe /platform:x64 /codepage:65001 ^
 
 | 版本 | SHA256 |
 |---|---|
-| 官方原版 8.2.0.1 | `3E956E4D13637B9117AE6A06847A7A8285537B7CB3F27A2FD379DEB9186956C2` |
-| 补丁版 8.2.0.1 | `963252567684D04FF275DA66FD0463308899A62BB00A7F0735AE4E62720B89B9` |
-| 官方原版 8.0.0.1（v2.x 历史） | `0DB028801BE25ED547B80224A9C06D76165DB67F58D3DAB6D1B1AAFFE6CCDA3F` |
-| 补丁版 8.0.0.1（v2.x 历史） | `E7180EFB32EDCD2C93776D61B33B90D55127CA92A5AE638D25A4E9A6163D9BC4` |
+| 官方原版 8.02 (FileVersion 8.2.0.1) | `3E956E4D13637B9117AE6A06847A7A8285537B7CB3F27A2FD379DEB9186956C2` |
+| 补丁版 8.02 (FileVersion 8.2.0.1) | `963252567684D04FF275DA66FD0463308899A62BB00A7F0735AE4E62720B89B9` |
+| 官方原版 8.0.0.1（FileVersion，v2.x 历史） | `0DB028801BE25ED547B80224A9C06D76165DB67F58D3DAB6D1B1AAFFE6CCDA3F` |
+| 补丁版 8.0.0.1（FileVersion，v2.x 历史） | `E7180EFB32EDCD2C93776D61B33B90D55127CA92A5AE638D25A4E9A6163D9BC4` |
 | 官方原版 7.47.0.1（v1.x 历史） | `2D733A26500A8CFF7DB04291C396B3D48E9D7275753E2A06BF3564C9F9591DC8` |
 
 ---
