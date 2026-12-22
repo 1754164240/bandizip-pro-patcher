@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Bandizip 8.02 (build 95125, PE FileVersion 8.2.0.1) 离线注册补丁 —— 可重复使用脚本
+"""Bandizip 8.03 (build 95583, PE FileVersion 8.3.0.1) 离线注册补丁 —— 可重复使用脚本
 
 用法：
     python apply_patch.py            打补丁
@@ -7,22 +7,23 @@
     python apply_patch.py --check    只检测当前状态
 
 原理（静态逆向 + Frida 运行时验证，详见 README）：
-  config 单例（getter RVA 0x2CE10，base+0x5524F0）在 +0x168 保存 edition 混淆值：
+  config 单例（getter RVA 0x2B820，base+0x5424F0）在 +0x168 保存 edition 混淆值：
       0x98  -> 解码 100   -> Standard
       0x3D4 -> 解码 1000  -> Professional
       0x1B20-> 解码 10000 -> Enterprise
   解码公式：out = ((v>>1) & 0x55555555) | ((v & 0xd5555555) << 1)
 
-  这个值由 RVA 0x2D180 的函数计算：它读 license 对象（getter RVA 0x5EBA0，
-  base+0x552730）的 +0x60（状态，"ok" 表示授权有效）和 +0x28（版本串 PRO/ENT），
-  把版本串拷进 app 对象（getter RVA 0x24C80）的 +0x10（std::wstring），
+  这个值由 RVA 0x2BB40 的函数计算：它读 license 对象（getter RVA 0x5FDB0，
+  base+0x542730）的 +0x60（状态，"ok" 表示授权有效）和 +0x28（版本串 PRO/ENT），
+  把版本串拷进 app 对象（getter RVA 0x243D0）的 +0x10（std::wstring），
   再与 L"PRO"/L"ENT" 比较后写入 config+0x168。
 
-  本补丁把 0x2D180 开头 64 字节替换为：
-      app = getApp(); assign(app+0x10, L"PRO")
+  本补丁把 0x2BB40 开头 72 字节替换为：
+      app = getApp(); assign(app+0x10, L"PRO", 3)
       config+0x168 = 0x3D4
       return L"PRO"
-  补丁体（含 L"PRO" 数据）全部落在该函数原有 0x22D 字节范围内，
+  （8.03 的 std::wstring::assign 是 3 参 this/src/count，长度由调用点传入。）
+  补丁体（含 L"PRO" 数据）全部落在该函数原有 0x138 字节范围内，
   不新增节、不改 PE 头、文件大小不变。
 """
 import hashlib
@@ -37,25 +38,25 @@ except ImportError:  # 非 Windows 环境仅做离线计算
     winreg = None
 
 # ------------------------------------------------------------------ 常量
-ORIG_SHA = '3e956e4d13637b9117ae6a06847a7a8285537b7cb3f27a2fd379deb9186956c2'
-PATCH_SHA = '963252567684d04ff275da66fd0463308899a62bb00a7f0735ae4e62720b89b9'
+ORIG_SHA = '13face43d3a596d7650ae8a5bea8f6bdfc9090f24c2acc872b233b39891eed0b'
+PATCH_SHA = '7dd441006fa5de85e1e7c7c901b829950ec452c9f77fc8c9a744c51629ef1508'
 
-FUNC = 0x2D180          # edition mapper（config 单例成员函数）
-GETAPP = 0x24C80        # app 单例 getter
-ASSIGN = 0x20E30        # std::wstring::assign(const wchar_t*)
+FUNC = 0x2BB40          # edition mapper（config 单例成员函数，函数体 0x138 字节）
+GETAPP = 0x243D0        # app 单例 getter
+ASSIGN = 0x205E0        # std::wstring::assign(this, const wchar_t*, size_t)
 
-# 原函数头部（用于识别未打补丁的 8.02 / FileVersion 8.2.0.1）
-SIGNATURE = bytes.fromhex('40 53 55 56 57 41 54 41 55 41 56 41 57 48 83 ec 58')
+# 原函数头部（用于识别未打补丁的 8.03 / FileVersion 8.3.0.1）
+SIGNATURE = bytes.fromhex('48 89 5c 24 08 48 89 74 24 10 57 48 83 ec 20 48 8b f9')
 
-# 64 字节补丁体：
+# 72 字节补丁体：
 #   push rbx / sub rsp,0x20 / mov rbx,rcx
-#   call getApp / lea rcx,[rax+0x10] / lea rdx,[PRO] / call assign
+#   call getApp / lea rcx,[rax+0x10] / lea rdx,[PRO] / mov r8d,3 / call assign
 #   mov dword [rbx+0x168],0x3D4 / lea rax,[PRO] / add rsp,0x20 / pop rbx / ret
-#   数据槽 0x38: L"PRO"
+#   数据槽 0x40: L"PRO"
 PATCH = bytes.fromhex(
-    '53 48 83 ec 20 48 89 cb e8 f3 7a ff ff 48 8d 48 10 48 8d 15 20 00 00 00'
-    ' e8 93 3c ff ff c7 83 68 01 00 00 d4 03 00 00 48 8d 05 0a 00 00 00'
-    ' 48 83 c4 20 5b c3 00 00 00 00 50 00 52 00 4f 00 00 00'
+    '53 48 83 ec 20 48 89 cb e8 83 88 ff ff 48 8d 48 10 48 8d 15 28 00 00 00'
+    ' 41 b8 03 00 00 00 e8 7d 4a ff ff c7 83 68 01 00 00 d4 03 00 00 48 8d 05 0c 00 00 00'
+    ' 48 83 c4 20 5b c3 00 00 00 00 00 00 50 00 52 00 4f 00 00 00'
 )
 
 UPDATE_VALUES = [('update', 0), ('updateChk', 0), ('updateBeta', 0)]
@@ -119,7 +120,7 @@ def detect(path):
         return 'patched', h
     if h == ORIG_SHA:
         return 'original', h
-    # 哈希不同但函数特征一致 → 仍视为官方 8.02（FileVersion 8.2.0.1，例如被其它工具改写 PE 字段）
+    # 哈希不同但函数特征一致 → 仍视为官方 8.03（FileVersion 8.3.0.1，例如被其它工具改写 PE 字段）
     try:
         data = open(path, 'rb').read()
         off = rva_to_offset(data, FUNC)
@@ -157,7 +158,7 @@ def apply(dir_path):
         print('已经是 Professional 补丁版，无需重复打补丁。')
         return 0
     if state == 'unknown':
-        raise SystemExit('未识别的版本（本补丁只支持 Bandizip 8.02 build 95125，FileVersion 8.2.0.1）')
+        raise SystemExit('未识别的版本（本补丁只支持 Bandizip 8.03 build 95583，FileVersion 8.3.0.1）')
 
     # 备份：已有 .bak 且不是本版本原版时，先归档，避免覆盖别的版本备份
     if os.path.isfile(bak):
@@ -199,7 +200,7 @@ def restore(dir_path):
     h = file_sha(exe)
     print('已用备份覆盖，sha256=%s' % h)
     if h != ORIG_SHA:
-        print('注意：备份哈希与官方 8.02（8.2.0.1）不一致（备份可能不是原始文件）')
+        print('注意：备份哈希与官方 8.03（8.3.0.1）不一致（备份可能不是原始文件）')
     else:
         print('已还原为官方原版。')
     return 0

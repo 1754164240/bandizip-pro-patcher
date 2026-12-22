@@ -1,1 +1,1 @@
-72e2a210abc43c59cc7a37843e9109da6934cf23faed3c667b1cf783d8d70684  BandizipPatcher.exe
+31d5db6b82248b2b3f0adbe9bed16eb56f26d887de2892fc859308bcc4f0aae0  BandizipPatcher.exe

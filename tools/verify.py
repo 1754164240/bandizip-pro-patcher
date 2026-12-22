@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""附加到运行中的 Bandizip 8.2.0.1，读取 edition 实测值（只读，不修改进程）。
+"""附加到运行中的 Bandizip 8.03（FileVersion 8.3.0.1），读取 edition 实测值（只读，不修改进程）。
 
 用法: python tools/verify.py <pid>
 """
@@ -10,9 +10,9 @@ import frida
 pid = int(sys.argv[1])
 src = r'''
 const B = Module.findBaseAddress('Bandizip.exe');
-const getApp = new NativeFunction(B.add(0x24C80), 'pointer', []);
-const getCfg = new NativeFunction(B.add(0x2CE10), 'pointer', []);
-const getLic = new NativeFunction(B.add(0x5EBA0), 'pointer', []);
+const getApp = new NativeFunction(B.add(0x243D0), 'pointer', []);
+const getCfg = new NativeFunction(B.add(0x2B820), 'pointer', []);
+const getLic = new NativeFunction(B.add(0x5FDB0), 'pointer', []);
 function readStdWStr(a) {
   const cap = a.add(0x18).readU64(), size = a.add(0x10).readU64();
   if (size > 4096) return '<bad>';

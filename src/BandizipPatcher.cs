@@ -1,6 +1,6 @@
 // Bandizip 离线注册补丁器
 // 把 Bandizip.exe 的 edition 判定改为 Professional，并支持还原。
-// 适用：Bandizip 8.02 (build 95125, 2025/12/17 x64；PE FileVersion 为 8.2.0.1)
+// 适用：Bandizip 8.03 (build 95583, 2025/12/20 x64；PE FileVersion 为 8.3.0.1)
 // 编译:
 //   csc /nologo /target:winexe /platform:x64 /codepage:65001
 //       /win32manifest:app.manifest /optimize+ /out:BandizipPatcher.exe BandizipPatcher.cs
@@ -23,37 +23,37 @@ namespace BzPatcher
     // ==================================================================
     internal static class Bz
     {
-        public const string OrigSha = "3e956e4d13637b9117ae6a06847a7a8285537b7cb3f27a2fd379deb9186956c2";
-        public const string PatchSha = "963252567684d04ff275da66fd0463308899a62bb00a7f0735ae4e62720b89b9";
+        public const string OrigSha = "13face43d3a596d7650ae8a5bea8f6bdfc9090f24c2acc872b233b39891eed0b";
+        public const string PatchSha = "7dd441006fa5de85e1e7c7c901b829950ec452c9f77fc8c9a744c51629ef1508";
 
-        // Bandizip 8.02 (build 95125，PE FileVersion 8.2.0.1)
-        //   config 单例 getter     0x2CE10  (base+0x5524F0)
-        //   app 单例 getter        0x24C80
-        //   license 对象 getter    0x5EBA0
-        //   edition mapper         0x2D180  -> 本补丁的修改点
+        // Bandizip 8.03 (build 95583，PE FileVersion 8.3.0.1)
+        //   config 单例 getter     0x2B820  (base+0x5424F0)
+        //   app 单例 getter        0x243D0  (base+0x541E10)
+        //   license 对象 getter    0x5FDB0  (base+0x542730)
+        //   edition mapper         0x2BB40  -> 本补丁的修改点（函数体 0x138 字节）
         //   edition 字段           config+0x168
         //   app 版本串             app+0x10 (std::wstring)
-        public const int FuncRva = 0x2D180;
-        public const string TargetVersionPrefix = "8.2";   // 匹配 PE FileVersion (8.2.0.1)
-        public const string TargetVersion = "8.02";        // 官方产品版本号（卸载项 DisplayVersion）
+        public const int FuncRva = 0x2BB40;
+        public const string TargetVersionPrefix = "8.3";   // 匹配 PE FileVersion (8.3.0.1)
+        public const string TargetVersion = "8.03";        // 官方产品版本号（卸载项 DisplayVersion）
 
-        // 原函数头部（未打补丁的 8.02 / FileVersion 8.2.0.1）
+        // 原函数头部（未打补丁的 8.03 / FileVersion 8.3.0.1）
         public static readonly byte[] Signature = new byte[]
         {
-            0x40, 0x53, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41,
-            0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC,
-            0x58
+            0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74,
+            0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48,
+            0x8B, 0xF9
         };
 
-        // 64 字节补丁体（代码 0x38 + 数据槽 L"PRO"）：
+        // 72 字节补丁体（代码 0x3A + 对齐 + 数据槽 0x40 的 L"PRO"）：
         //   push rbx / sub rsp,0x20 / mov rbx,rcx
-        //   app = getApp(); assign(app+0x10, L"PRO")
+        //   app = getApp(); wstring::assign(app+0x10, L"PRO", 3)   -- 8.03 为 3 参形式
         //   config+0x168 = 0x3D4   (Professional)
         //   return L"PRO"
         public static readonly byte[] PatchBytes = Hex(
-            "53 48 83 ec 20 48 89 cb e8 f3 7a ff ff 48 8d 48 10 48 8d 15 20 00 00 00" +
-            " e8 93 3c ff ff c7 83 68 01 00 00 d4 03 00 00 48 8d 05 0a 00 00 00" +
-            " 48 83 c4 20 5b c3 00 00 00 00 50 00 52 00 4f 00 00 00");
+            "53 48 83 ec 20 48 89 cb e8 83 88 ff ff 48 8d 48 10 48 8d 15 28 00 00 00" +
+            " 41 b8 03 00 00 00 e8 7d 4a ff ff c7 83 68 01 00 00 d4 03 00 00 48 8d 05 0c 00 00 00" +
+            " 48 83 c4 20 5b c3 00 00 00 00 00 00 50 00 52 00 4f 00 00 00");
 
         static byte[] Hex(string s)
         {
@@ -281,7 +281,7 @@ namespace BzPatcher
             if (st == BzState.Patched) return "当前已经是破解版（Professional），无需重复打补丁。";
             if (st == BzState.Missing) throw new Exception("该目录下没有 Bandizip.exe。");
             if (st == BzState.Unknown)
-                throw new Exception("无法识别该版本（FileVersion=" + ver + "）。\n本补丁只支持 Bandizip 8.02（build 95125，FileVersion 8.2.0.1）。");
+                throw new Exception("无法识别该版本（FileVersion=" + ver + "）。\n本补丁只支持 Bandizip 8.03（build 95583，FileVersion 8.3.0.1）。");
 
             log("目标: " + exe);
             log("版本: " + ver);
@@ -345,7 +345,7 @@ namespace BzPatcher
             File.Copy(bak, exe, true);
             string sha = Bz.Sha256File(exe);
             log("已用备份覆盖，SHA256: " + sha);
-            if (sha != Bz.OrigSha) return "已还原，但哈希与官方 8.02（8.2.0.1）不一致（备份可能不是原始文件）。";
+            if (sha != Bz.OrigSha) return "已还原，但哈希与官方 8.03（8.3.0.1）不一致（备份可能不是原始文件）。";
             return "已还原为官方原版。";
         }
 
@@ -371,7 +371,7 @@ namespace BzPatcher
         public MainForm(string initialDir)
         {
             _initialDir = initialDir;
-            Text = "Bandizip 离线注册补丁器  v3.0.1  (适用于 8.02)";
+            Text = "Bandizip 离线注册补丁器  v3.1.0  (适用于 8.03)";
             ClientSize = new Size(640, 500);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -539,7 +539,7 @@ namespace BzPatcher
             else
             {
                 _state.ForeColor = Color.DarkOrange;
-                _state.Text = "版本 " + ver + " (" + Bz.TargetVersion + ")    状态：未识别的版本 / 文件，本工具只支持 8.02\r\nSHA256: " + shortSha;
+                _state.Text = "版本 " + ver + " (" + Bz.TargetVersion + ")    状态：未识别的版本 / 文件，本工具只支持 8.03\r\nSHA256: " + shortSha;
             }
         }
 
